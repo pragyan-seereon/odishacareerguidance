@@ -1,4 +1,15 @@
 <?php
+session_start();
+
+
+/* ---------------- CSRF TOKEN ---------------- */
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrf_token = $_SESSION['csrf_token'];
+
 include "admin/dbconn.php"; // adjust path if needed
 
 // Get image based on priority (best practice)
@@ -176,6 +187,9 @@ if (!empty($data['image'])) {
 					<div class="my-carrer-my-identity-form">
 
 						<form action="my-career-my-identity-save.php" method="POST" enctype="multipart/form-data">
+						
+						<input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
+
 
 							<div class="row">
 

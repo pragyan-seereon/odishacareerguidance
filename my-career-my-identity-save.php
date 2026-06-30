@@ -1,5 +1,15 @@
 <?php
 
+session_start();
+
+if (
+    !isset($_POST['csrf_token']) ||
+    !isset($_SESSION['csrf_token']) ||
+    $_POST['csrf_token'] !== $_SESSION['csrf_token']
+) {
+    die("CSRF token validation failed");
+}
+
 use PHPMailer\PHPMailer\PHPMailer;
 
 use PHPMailer\PHPMailer\Exception;
@@ -72,20 +82,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
 
-    $firstName = $conn->real_escape_string($_POST['fname']);
+    $firstName = trim($_POST['fname']);
 
-    $lastName  = $conn->real_escape_string($_POST['lname']);
+$lastName  = trim($_POST['lname']);
 
-    $email     = $conn->real_escape_string($_POST['email']);
-    $phone     = $conn->real_escape_string($_POST['phone']); // ✅ NEW
+$email     = trim($_POST['email']);
 
-    $messageText = $conn->real_escape_string($_POST['text']);
-   $q1 = $conn->real_escape_string($_POST['q1']);
-$q2 = $conn->real_escape_string($_POST['q2']);
-$q3 = $conn->real_escape_string($_POST['q3']);
-$q4 = $conn->real_escape_string($_POST['q4']);
-$q5 = $conn->real_escape_string($_POST['q5']);
-$q6 = $conn->real_escape_string($_POST['q6']);
+$phone     = trim($_POST['phone']);
+
+$messageText = trim($_POST['text']);
+
+$q1 = trim($_POST['q1']);
+
+$q2 = trim($_POST['q2']);
+
+$q3 = trim($_POST['q3']);
+
+$q4 = trim($_POST['q4']);
+
+$q5 = trim($_POST['q5']);
+
+$q6 = trim($_POST['q6']);
 
 
     // Handle file upload
@@ -126,11 +143,39 @@ $q6 = $conn->real_escape_string($_POST['q6']);
 
         // Insert into DB
 
-        $sql = "INSERT INTO $tableName (first_name, last_name, email, phone, message, file_name,q1, q2, q3, q4, q5, q6)
+        $sql = "INSERT INTO $tableName 
+(first_name, last_name, email, phone, message, file_name, q1, q2, q3, q4, q5, q6) 
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-                VALUES ('$firstName', '$lastName', '$email','$phone', '$messageText', '$randomFileName','$q1', '$q2', '$q3', '$q4', '$q5', '$q6')";
+$stmt = $conn->prepare($sql);
 
-        $conn->query($sql);
+if ($stmt) {
+
+    $stmt->bind_param(
+        "ssssssssssss",
+        $firstName,
+        $lastName,
+        $email,
+        $phone,
+        $messageText,
+        $randomFileName,
+        $q1,
+        $q2,
+        $q3,
+        $q4,
+        $q5,
+        $q6
+    );
+
+    $stmt->execute();
+
+    $stmt->close();
+
+} else {
+
+    die("SQL Prepare Failed: " . $conn->error);
+
+}
 
 
 
