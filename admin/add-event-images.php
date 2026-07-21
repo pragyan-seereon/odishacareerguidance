@@ -1,9 +1,25 @@
 <?php
+session_start();
+
 include "dbconn.php";
 mysqli_select_db($conn, "ama_career");
 
-$event_id = $_GET['id'] ?? '';
-$img_id   = $_GET['img_id'] ?? '';
+/* Security Headers */
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+/* Generate CSRF Token */
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$event_id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+
+if (!$event_id) {
+    die("Invalid Event");
+}
+$img_id   = filter_input(INPUT_GET, 'img_id', FILTER_VALIDATE_INT);
 
 if (!$event_id) {
     echo "Invalid Event";
@@ -11,30 +27,56 @@ if (!$event_id) {
 }
 
 /* ---------- FETCH EVENT ---------- */
-$event = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM events WHERE id='$event_id'"));
+$stmt = $conn->prepare("SELECT * FROM events WHERE id=?");
+$stmt->bind_param("i", $event_id);
+$stmt->execute();
+$event = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
+if (!$event) {
+    die("Event not found.");
+}
 /* ---------- FETCH IMAGE ---------- */
 $editData = null;
 if ($img_id) {
     $img_id = intval($img_id);
-    $editData = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM event_images WHERE id='$img_id'"));
-}
+$stmt = $conn->prepare("SELECT * FROM event_images WHERE id=?");
+$stmt->bind_param("i", $img_id);
+$stmt->execute();
+$editData = $stmt->get_result()->fetch_assoc();
+$stmt->close();}
 
 /* ---------- AJAX SAVE ---------- */
 if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
+    if (
+    !isset($_POST['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+) {
+    header("Content-Type: application/json");
+    echo json_encode([
+        "success" => false,
+        "message" => "Invalid CSRF Token"
+    ]);
+    exit;
+}
 
     $response = ['success' => false];
     $uploadDir = "../upload/events/";
 
     if (!file_exists($uploadDir)) mkdir($uploadDir, 0777, true);
 
-    $priority = $_POST['priority'];
+$priority = filter_input(INPUT_POST, 'priority', FILTER_VALIDATE_INT);
 
+if ($priority === false) {
+    $priority = null;
+}
     // AUTO PRIORITY
     if (empty($priority)) {
-        $res = mysqli_fetch_assoc(mysqli_query($conn,
-            "SELECT MAX(priority) as maxp FROM event_images WHERE event_id='$event_id'"
-        ));
+       $stmt = $conn->prepare("SELECT MAX(priority) AS maxp FROM event_images WHERE event_id=?");
+$stmt->bind_param("i", $event_id);
+$stmt->execute();
+$res = $stmt->get_result()->fetch_assoc();
+$stmt->close();
         $priority = ($res['maxp'] ?? 0) + 1;
     }
 
@@ -45,12 +87,32 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
 
         if (!empty($_FILES['image']['name'])) {
 
-            $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+$mime = finfo_file($finfo, $_FILES['image']['tmp_name']);
+finfo_close($finfo);
 
-            if (in_array($ext, ['jpg','jpeg','png','gif'])) {
+$allowedMime = [
+    'image/jpeg',
+    'image/png',
+    'image/gif'
+];
 
-                $newName = time().rand(1000,9999).".".$ext;
+$allowedExt = [
+    'jpg',
+    'jpeg',
+    'png',
+    'gif'
+];
 
+$ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+
+if (
+    in_array($mime, $allowedMime) &&
+    in_array($ext, $allowedExt) &&
+    $_FILES['image']['size'] <= 2 * 1024 * 1024
+) {
+
+                 $newName = bin2hex(random_bytes(16)) . "." . $ext;
                 if (move_uploaded_file($_FILES['image']['tmp_name'], $uploadDir.$newName)) {
 
                     if (file_exists($uploadDir.$imageName)) {
@@ -62,9 +124,21 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
             }
         }
 
-        mysqli_query($conn, "UPDATE event_images 
-            SET image='$imageName', priority='$priority' 
-            WHERE id='$img_id'");
+       $stmt = $conn->prepare(
+    "UPDATE event_images
+     SET image=?, priority=?
+     WHERE id=?"
+);
+
+$stmt->bind_param(
+    "sii",
+    $imageName,
+    $priority,
+    $img_id
+);
+
+$stmt->execute();
+$stmt->close();
 
         $response['success'] = true;
     }
@@ -82,8 +156,21 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
 
                 if (move_uploaded_file($_FILES['image']['tmp_name'], $uploadDir.$newName)) {
 
-                    mysqli_query($conn, "INSERT INTO event_images(event_id,image,priority)
-                    VALUES('$event_id','$newName','$priority')");
+                   $stmt = $conn->prepare(
+    "INSERT INTO event_images
+    (event_id,image,priority)
+    VALUES(?,?,?)"
+);
+
+$stmt->bind_param(
+    "isi",
+    $event_id,
+    $newName,
+    $priority
+);
+
+$stmt->execute();
+$stmt->close();
 
                     $response['success'] = true;
                 }
@@ -195,7 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
 
 <div class="col-xl-12">
 
-<a href="event-gallery.php?id=<?= $event_id ?>" class="btn btn-secondary">
+<a href="event-gallery.php?id=<?= (int)$event_id ?>" class="btn btn-secondary">
     <i class="fa fa-arrow-left"></i> Back to Gallery
 </a>
 
@@ -209,6 +296,9 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
 <form id="eventForm" enctype="multipart/form-data">
 
 <input type="hidden" name="ajax_submit" value="1">
+<input type="hidden"
+       name="csrf_token"
+       value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
 
 <!-- IMAGE -->
 <div class="form-group">
@@ -218,7 +308,9 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
     <?php if($editData){ ?>
         <div class="image-preview" style="display:block;">
             <label>Current:</label><br>
-            <img src="../upload/events/<?= $editData['image'] ?>">
+            <img
+src="../upload/events/<?= urlencode($editData['image']) ?>"
+alt="Event Image">
         </div>
     <?php } ?>
 
@@ -232,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
     <label>Priority</label>
     <input type="number" name="priority" class="form-control"
         placeholder="Auto-generated if empty"
-        value="<?= $editData['priority'] ?? '' ?>">
+        value="<?= htmlspecialchars($editData['priority'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 </div>
 
 <div class="form-group">

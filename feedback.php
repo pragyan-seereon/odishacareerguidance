@@ -1,17 +1,39 @@
 <?php
+
+// ---------------- SECURITY HEADERS ----------------
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+// ---------------- SECURE SESSION COOKIE ----------------
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']),
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
 session_start();
+
+// ---------------- CSRF TOKEN ----------------
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrf_token = $_SESSION['csrf_token'];
 
 include 'admin/dbconn.php';
 
 /* ---------------- CSRF TOKEN ---------------- */
 
-if (empty($_SESSION['csrf_token'])) {
+// if (empty($_SESSION['csrf_token'])) {
 
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+//     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-}
+// }
 
-$csrf_token = $_SESSION['csrf_token'];
+// $csrf_token = $_SESSION['csrf_token'];
 
 ?>
 
@@ -153,8 +175,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 							<form action="feedback-save.php" method="POST" enctype="multipart/form-data" onsubmit="return validateFeedback();">
 
-                               <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
-							  <div class="row">
+
+<input
+    type="hidden"
+    name="csrf_token"
+    value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">							
+	  <div class="row">
 
                                     
 
@@ -162,8 +188,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                     <div class="col-md-6 col-6">
 
-                                        <input type="text" class="form-control form-control-lg" placeholder="First Name" name="fname">
-
+<input
+type="text"
+name="fname"
+class="form-control form-control-lg"
+placeholder="First Name"
+maxlength="50"
+pattern="^[A-Za-z ]{2,50}$">
                                     </div>
 
                             
@@ -172,8 +203,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                     <div class="col-md-6 col-6">
 
-                                        <input type="text" class="form-control form-control-lg" placeholder="Last Name" name="lname">
-
+<input
+type="text"
+name="lname"
+class="form-control form-control-lg"
+placeholder="Last Name"
+maxlength="50"
+pattern="^[A-Za-z ]{2,50}$">
                                     </div>
 
                             
@@ -182,8 +218,14 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                     <div class="col-md-6 col-6">
 
-                                        <input type="tel" class="form-control form-control-lg" placeholder="Phone Number" name="Phonenumber">
-
+<input
+type="tel"
+name="Phonenumber"
+class="form-control form-control-lg"
+placeholder="Phone Number"
+pattern="[0-9]{10}"
+maxlength="10"
+oninput="this.value=this.value.replace(/[^0-9]/g,'')">
                                     </div>
 
                             
@@ -192,8 +234,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                     <div class="col-md-6 col-6">
 
-                                        <input type="email" class="form-control form-control-lg" placeholder="Email" name="email">
-
+<input
+type="email"
+name="email"
+class="form-control form-control-lg"
+placeholder="Email"
+maxlength="100">
                                     </div>
 
                             
@@ -214,8 +260,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                         <label for="myfile">Upload Photo/Video:</label>
 
-                                        <input class="form-control form-control-lg" name="file" type="file">
-
+<input
+class="form-control form-control-lg"
+name="file"
+type="file"
+accept=".jpg,.jpeg,.png,.mp4,.mov">
                                     </div>
 
                             

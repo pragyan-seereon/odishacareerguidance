@@ -282,9 +282,8 @@ include "dbconn.php";
 
                                                 <tr>
 
-                                                    <td><?=$res_stm['name']?></td>
-
-                                                    <td><img src="../stream-img/<?=$res_stm['icon']?>" style="width:100px;height:100px;"></td>
+<td><?=htmlspecialchars($res_stm['name'], ENT_QUOTES, 'UTF-8')?></td>
+                                                    <td><img src="../stream-img/<?=urlencode($res_stm['icon'])?>" style="width:100px;height:100px;"></td>
 
                                                     <td><a href="edit_strm.php?id=<?=$cid;?>">Edit</a></td>
 

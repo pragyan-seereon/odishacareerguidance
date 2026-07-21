@@ -1,5 +1,26 @@
 <?php
 
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']),
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
+session_start();
+
+if (
+    !isset($_POST['csrf_token']) ||
+    !isset($_SESSION['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+) {
+    die("CSRF token validation failed");
+}
 // Include DB connection
 
 include 'admin/dbconn.php';
@@ -84,21 +105,47 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     // *** No mandatory fields ***
 
-    $firstName = !empty($_POST['fname']) ? $conn->real_escape_string($_POST['fname']) : "Not provided";
+   $firstName = trim($_POST['fname'] ?? '');
+$lastName  = trim($_POST['lname'] ?? '');
+$email     = trim($_POST['email'] ?? '');
+$phone     = trim($_POST['phone'] ?? '');
+$messageText = trim($_POST['text'] ?? '');
 
-    $lastName  = !empty($_POST['lname']) ? $conn->real_escape_string($_POST['lname']) : "Not provided";
+$q1 = trim($_POST['q1'] ?? '');
+$q2 = trim($_POST['q2'] ?? '');
+$q3 = trim($_POST['q3'] ?? '');
+$q4 = trim($_POST['q4'] ?? '');
+$q5 = trim($_POST['q5'] ?? '');
+$q6 = trim($_POST['q6'] ?? '');
 
-    $email     = !empty($_POST['email']) ? $conn->real_escape_string($_POST['email']) : "Not provided";
-    $phone     = !empty($_POST['phone']) ? $conn->real_escape_string($_POST['phone']) : "Not provided"; // ✅ NEW
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    alertRedirect("Invalid email address.");
+}
 
-    $messageText = !empty($_POST['text']) ? $conn->real_escape_string($_POST['text']) : "Not provided";
+if (!preg_match('/^[0-9]{10}$/', $phone)) {
+    alertRedirect("Invalid phone number.");
+}
 
-    $q1 = $conn->real_escape_string($_POST['q1']);
-    $q2 = $conn->real_escape_string($_POST['q2']);
-    $q3 = $conn->real_escape_string($_POST['q3']);
-    $q4 = $conn->real_escape_string($_POST['q4']);
-    $q5 = $conn->real_escape_string($_POST['q5']);
-    $q6 = $conn->real_escape_string($_POST['q6']);
+if (
+    empty($firstName) ||
+    empty($lastName) ||
+    empty($email) ||
+    empty($phone)
+) {
+    alertRedirect("Please fill all required fields.");
+}
+
+$firstNameSafe = htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8');
+$lastNameSafe  = htmlspecialchars($lastName, ENT_QUOTES, 'UTF-8');
+$emailSafe     = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
+$phoneSafe     = htmlspecialchars($phone, ENT_QUOTES, 'UTF-8');
+
+$q1Safe = htmlspecialchars($q1, ENT_QUOTES, 'UTF-8');
+$q2Safe = htmlspecialchars($q2, ENT_QUOTES, 'UTF-8');
+$q3Safe = htmlspecialchars($q3, ENT_QUOTES, 'UTF-8');
+$q4Safe = htmlspecialchars($q4, ENT_QUOTES, 'UTF-8');
+$q5Safe = htmlspecialchars($q5, ENT_QUOTES, 'UTF-8');
+$q6Safe = htmlspecialchars($q6, ENT_QUOTES, 'UTF-8');
 
 
 
@@ -126,9 +173,29 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
 
-        $fileType = strtolower(pathinfo($targetFile, PATHINFO_EXTENSION));
+       $fileType = strtolower(pathinfo($targetFile, PATHINFO_EXTENSION));
 
-        $allowed = ["jpg", "jpeg", "png", "gif"];
+$imageInfo = getimagesize($_FILES["file"]["tmp_name"]);
+
+if ($imageInfo === false) {
+    alertRedirect("Only valid image files are allowed.");
+}
+
+$finfo = finfo_open(FILEINFO_MIME_TYPE);
+$mime = finfo_file($finfo, $_FILES["file"]["tmp_name"]);
+finfo_close($finfo);
+
+$allowedMime = [
+    "image/jpeg",
+    "image/png",
+    "image/gif"
+];
+
+if (!in_array($mime, $allowedMime)) {
+    alertRedirect("Invalid file type.");
+}
+
+$allowed = ["jpg", "jpeg", "png", "gif"];
 
 
 
@@ -173,15 +240,34 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     // Insert into database
 
-    $sql = "INSERT INTO $tableName (first_name, last_name, email,phone, message, file_name,q1, q2, q3, q4, q5, q6)
+   $sql = "INSERT INTO $tableName
+(first_name,last_name,email,phone,message,file_name,q1,q2,q3,q4,q5,q6)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?)";
 
-            VALUES ('$firstName', '$lastName', '$email','$phone', '$messageText', '$randomFileName','$q1', '$q2', '$q3', '$q4', '$q5', '$q6')";
+$stmt = $conn->prepare($sql);
 
+if (!$stmt) {
+    alertRedirect("Database Error", "error");
+}
 
+$stmt->bind_param(
+    "ssssssssssss",
+    $firstName,
+    $lastName,
+    $email,
+    $phone,
+    $messageText,
+    $randomFileName,
+    $q1,
+    $q2,
+    $q3,
+    $q4,
+    $q5,
+    $q6
+);
 
-    if ($conn->query($sql) !== TRUE) {
-
-      alertRedirect("Database Error: " . $conn->error, "error");
+$stmt->execute();
+$stmt->close();
     }
 
 
@@ -276,21 +362,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
                     <tr><td style='padding:15px;'>
 
-                        <p><strong>Name:</strong> $firstName $lastName</p>
+                        <p><strong>Name:</strong> $firstNameSafe $lastNameSafe</p>
 
-                        <p><strong>Email:</strong> $email</p>
-                        <p><strong>Phone:</strong> $phone</p>
+                        <p><strong>Email:</strong>$emailSafe</p>
+                        <p><strong>Phone:</strong> $phoneSafe</p>
                          
 
 
     <p><strong>Career Action Plan:</strong></p>
 
-    <p><strong>Q1:</strong><br>$q1</p>
-    <p><strong>Q2:</strong><br>$q2</p>
-    <p><strong>Q3:</strong><br>$q3</p>
-    <p><strong>Q4:</strong><br>$q4</p>
-    <p><strong>Q5:</strong><br>$q5</p>
-    <p><strong>Q6:</strong><br>$q6</p>
+    <p><strong>Q1:</strong><br>$q1Safe</p>
+    <p><strong>Q2:</strong><br>$q2Safe</p>
+    <p><strong>Q3:</strong><br>$q3Safe</p>
+    <p><strong>Q4:</strong><br>$q4Safe</p>
+    <p><strong>Q5:</strong><br>$q5Safe</p>
+    <p><strong>Q6:</strong><br>$q6Safe</p>
 
 
                         <p><strong>Attachment:</strong> $randomFileName</p>
@@ -318,11 +404,13 @@ alertRedirect("ଧନ୍ୟବାଦ! ଆପଣଙ୍କର ଜମାଦେୟ �
 
     } catch (Exception $e) {
 
-        alertAndReturn("Email sending failed: " . $mail->ErrorInfo);
+    error_log($mail->ErrorInfo);
 
-    }
+    alertRedirect("ଆପଣଙ୍କର ଫର୍ମ ସେଭ୍ ହୋଇଛି, କିନ୍ତୁ ଇମେଲ୍ ପଠାଇବାରେ ସମସ୍ୟା ହୋଇଛି।");
 
 }
+
+
 
 
 

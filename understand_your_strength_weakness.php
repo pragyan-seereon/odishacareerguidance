@@ -1,5 +1,8 @@
 <?php
-
+session_start();
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 include "admin/dbconn.php";
 
 ?>
@@ -25,7 +28,9 @@ include "admin/dbconn.php";
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
 
 
-
+<script>
+const csrf_token = "<?php echo $_SESSION['csrf_token']; ?>";
+</script>
 
 
     <?php include "include/script.php"; ?>
@@ -2839,7 +2844,9 @@ include "admin/dbconn.php";
                 data: {
                     tab: 100,
                     page_name: 'Weak strenghth',
-                    career_name: career
+                    career_name: career,
+                    csrf_token:csrf_token
+
                 },
                 success: function(resp) {
                     console.log(resp)

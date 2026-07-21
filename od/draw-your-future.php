@@ -1,5 +1,12 @@
 <?php
+session_start();
+
 include "admin/dbconn.php";
+
+// Generate CSRF Token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 <!DOCTYPE html>
 <!-- saved from url=(0048)https://webctsl.in/mocareer/draw-your-future.php -->
@@ -121,6 +128,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 	<section class="draw-your-future pb-5">
 		<div class="container">
 			<form action="draw-your-future-save.php" method="post" enctype="multipart/form-data">
+				<input type="hidden" name="csrf_token"
+       value="<?php echo $_SESSION['csrf_token']; ?>">
 				<h1 class="heading-one1 mt-2">ନିଜ ଭବିଷ୍ୟତ ନିର୍ଦ୍ଧାରଣ କରନ୍ତୁ</h1>
 				<p style="color:#0000E6" class="">ଆପଣ ବଡ଼ ହେବା ପରେ କ'ଣ ହେବାକୁ ଚାହୁଁଛନ୍ତି, ତାହା ନିର୍ଦ୍ଧାରଣ କରନ୍ତୁ!  ଭବିଷ୍ୟତରେ ଆପଣ କ'ଣ କରିବେ? ଆପଣଙ୍କର କେଉଁ କ୍ୟାରିୟର ରହିବ? ଆପଣ ଏହା ବିଷୟରେ ଲେଖିପାରିବେ କିମ୍ବା ଫଟୋ ସଂଗ୍ରହ କରି ଏକ ପୃଷ୍ଠାରେ ପେଷ୍ଟ୍ କରିପାରିବେ ।</p>
 				<p style="color:#0000cb" class="">ମନେ ରଖନ୍ତୁ, ଆପଣ ଝିଅ ହୁଅନ୍ତୁ କି ପୁଅ, ଆପଣ ସମାନ କ୍ୟାରିୟର ସ୍ୱପ୍ନ ଦେଖିପାରିବେ!</p>
@@ -128,13 +137,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					<div class="col-md-6">
 						<div class="form-group">
 							<label style="color:#353579">ଆପଣଙ୍କ ଫଟୋ ସମ୍ପୂର୍ଣ୍ଣ କରିବା ପରେ, ଦୟାକରି ଏକ ଫଟୋ ନିଅନ୍ତୁ ଏବଂ ଏହାକୁ ଏଠାରେ ଅପଲୋଡ୍ କରନ୍ତୁ!</label> <br>
-							<input type="file" id="img" name="img" accept="image/*">
+<input required type="file"
+       id="img"
+       name="img"
+       accept="image/*">							
 						</div>
 						<div class="form-group">
 							<label>ବର୍ତ୍ତମାନ, ଆପଣ ଭବିଷ୍ୟତରେ କେଉଁ କ୍ୟାରିୟର କରିବାକୁ ଚାହୁଁଛନ୍ତି ତାହା ଟାଇପ୍ କରନ୍ତୁ। </label><br>
 							
-							<select name="carrer_pur_future" id="field5" class="form-control">
-							    <option>ଚୟନ କରନ୍ତୁ </option>
+<select
+    name="carrer_pur_future"
+    id="field5"
+    class="form-control"
+    required>							    <option>ଚୟନ କରନ୍ତୁ </option>
 							    
 							    <?php
 							        $sql= "SELECT name FROM all_career_list WHERE status = '1'";

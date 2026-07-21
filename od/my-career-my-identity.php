@@ -1,4 +1,27 @@
 <?php
+// Secure session cookie
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']), // true on HTTPS
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
+session_start();
+
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+/* ---------------- CSRF TOKEN ---------------- */
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrf_token = $_SESSION['csrf_token'];
+
 include "admin/dbconn.php"; // adjust path if needed
 
 // Get image based on priority (best practice)
@@ -162,7 +185,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                         <div class="my-carrer-my-identity-form">
 
-                            <form action="my-career-my-identity-save.php" method="post" enctype="multipart/form-data">
+                            <form action="my-career-my-identity-save.php" method="post" enctype="multipart/form-data" autocomplete="off">
+								<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
                                 <div class="row">
 
@@ -174,7 +198,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                         <input type="text" class="form-control form-control-lg" 
 
-                                               placeholder=" ପ୍ରଥମ ନାମ" name="fname">
+                                               placeholder=" ପ୍ରଥମ ନାମ" name="fname"  maxlength="50"pattern="^[A-Za-z ]{2,50}$">
 
                                     </div>
 
@@ -186,7 +210,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                         <input type="text" class="form-control form-control-lg" 
 
-                                               placeholder=" ଶେଷ ନାମ" name="lname">
+                                               placeholder=" ଶେଷ ନାମ" name="lname"  maxlength="50"pattern="[A-Za-z ]+">
 
                                     </div>
 
@@ -198,7 +222,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                         <input type="email" class="form-control form-control-lg" 
 
-                                               placeholder=" ଇମେଲ୍" name="email">
+                                               placeholder=" ଇମେଲ୍" name="email" maxlength="100" required>
 
                                     </div>
 
@@ -212,6 +236,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         maxlength="10"
         required
         oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+		oninvalid="this.setCustomValidity('Please enter a valid 10 digit phone number')"
+        oninput="this.setCustomValidity('')"
     >
 </div>
 
@@ -220,32 +246,32 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 								<div class="col-md-12 col-12">
 									<label> Q1. ତୁମର ଦକ୍ଷତା,ବ୍ୟକ୍ତିତ୍ଵ ଓ ଆଗ୍ରହ କୁ ନେଇ ଭବିଷ୍ୟତରେ କ'ଣ ହେବାକୁ ଚାହୁଁଛ? </label>
-									<textarea class="form-control  form-control-lg mb-3" name="q1" required></textarea>
+									<textarea class="form-control  form-control-lg mb-3" name="q1"maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q2. ତୁମେ ଚୟନ କରିଥିବା ବୃତ୍ତି ପାଇଁ ନିଜକୁ କିଭଳି ପ୍ରସ୍ତୁତ କରୁଛ? </label>
-									<textarea class="form-control form-control-lg mb-3" name="q2" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q2" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q3. ତୁମେ ବୃତ୍ତିଗତ ମାର୍ଗଦର୍ଶନ ପାଇଲା ପରେ ଆଉ କିଛି ନୂଆ କ୍ୟାରିୟର୍ ବିକଳ୍ପ ବିଷୟରେ ଚିନ୍ତା କରିଛ କି ? ଯଦି ହଁ, ତେବେ ତାହା କ'ଣ?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q3" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q3" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q4. ତୁମେ ଏହି ବିକଳ୍ପ କ୍ୟାରିୟର୍  ପାଇବା ପାଇଁ ନିଜକୁ କିଭଳି ପ୍ରସ୍ତୁତ କରିବ?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q4" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q4" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q5. ତୁମେ ଲକ୍ଷ୍ୟ ରଖିଥିବା କ୍ୟାରିୟର୍‌ ବା ବୃତ୍ତି ହାସଲ କରିବା ପାଇଁ ତୁମକୁ ଆଉ କେଉଁ ପ୍ରକାରର ମାର୍ଗଦର୍ଶନ ଆବଶ୍ୟକ?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q5" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q5" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q6. ତୁମେ ନିଜର ଲକ୍ଷ୍ୟ /ସ୍ଵପ୍ନ ମୁତାବକ କ୍ୟାରିୟର୍‌ ପାଇବା ପାଇଁ କେଉଁ ଦକ୍ଷତା/ବ୍ୟକ୍ତିତ୍ଵ/ଆଗ୍ରହର ବିକାଶ ଉପରେ ଗୁରୁତ୍ଵ ଦେବାପାଇଁ ଯୋଜନା କରୁଛ ? </label>
-									<textarea class="form-control form-control-lg mb-3" name="q6" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q6" maxlength="1000" required></textarea>
 								</div>
 
 
@@ -270,7 +296,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
                                         <input class="form-control form-control-lg" type="file" 
 
-                                               name="file" accept="image/png, image/jpeg, image/jpg, image/gif">
+                                               name="file" accept=".jpg,.jpeg,.png,.mp4">
 
                                     </div>
 
@@ -303,7 +329,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 					<div class="col-md-6">
 
 										<div class="my-carrer-my-identity-img">
-    <img src="<?= $imagePath ?>" class="img-fluid">
+    <img src="<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8'); ?>" class="img-fluid">
 </div>
 
 					</div>

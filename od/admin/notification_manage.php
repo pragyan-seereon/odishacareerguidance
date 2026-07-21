@@ -1,7 +1,12 @@
 <?php
+session_start();
 
 include "dbconn.php";
 
+// Generate CSRF Token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 
 <!DOCTYPE html>
@@ -106,8 +111,13 @@ include "dbconn.php";
 
                           <div class="modal-body">
 
-                            <input type="hidden" id="id">
+<input type="hidden" id="id">
 
+<input
+    type="hidden"
+    id="csrf_token"
+    value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>"
+>
                     
 
                             <div class="mb-2">
@@ -352,8 +362,11 @@ myModal.show();
 
 function editNotif(id){
 
-  $.get("notif_ajax.php",{action:"get",id:id},function(res){
-
+$.get("notif_ajax.php",{
+    action:"get",
+    id:id,
+    csrf_token:$("#csrf_token").val()
+},function(res){
     let d = JSON.parse(res);
 
 
@@ -506,6 +519,8 @@ function saveNotif(){
 
   let fd = new FormData();
 
+  fd.append("csrf_token", $("#csrf_token").val());
+
   fd.append("id", $("#id").val());
 
   fd.append("title", $("#title").val());
@@ -564,8 +579,11 @@ myModal.hide();
 
 function toggleStatus(id){
 
-  $.get("notif_ajax.php",{action:"toggle",id:id}, function(){
-
+$.get("notif_ajax.php",{
+    action:"toggle",
+    id:id,
+    csrf_token:$("#csrf_token").val()
+}, function(){
     loadData(currentPage);
 
   });
@@ -580,8 +598,11 @@ function softDelete(id){
 
   if(confirm("Delete?")){
 
-    $.get("notif_ajax.php",{action:"delete",id:id}, function(){
-
+$.get("notif_ajax.php",{
+    action:"delete",
+    id:id,
+    csrf_token:$("#csrf_token").val()
+}, function(){
       loadData(currentPage);
 
     });

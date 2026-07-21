@@ -1,7 +1,11 @@
 <?php
+session_start();
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 include "admin/dbconn.php";
-
 ?>
 
 <!DOCTYPE html>
@@ -1021,6 +1025,7 @@ include "admin/dbconn.php";
 
 
         <form id="multiStepForm" class="d-block">
+            <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token']; ?>">
 
             <h1 class="heading-one1 mt-2">ନିଜର ସାମର୍ଥ୍ୟ ଓ ଦୁର୍ବଳତାକୁ ବୁଝନ୍ତୁ</h1>
 
@@ -2676,15 +2681,15 @@ include "admin/dbconn.php";
         function printthankyoureload() {
 
             var career = $("#field5").val();
-
-            $.ajax({
-                type: "post",
-                url: "backend/store-data.php",
-                data: {
-                    tab: 100,
-                    page_name: 'Weak strenghth',
-                    career_name: career
-                },
+$.ajax({
+    type: "post",
+    url: "backend/store-data.php",
+    data: {
+        tab: 100,
+        page_name: 'Weak strenghth',
+        career_name: career,
+        csrf_token: $("input[name='csrf_token']").val()
+    },
                 success: function(resp) {
 
                     if (resp == "1") {

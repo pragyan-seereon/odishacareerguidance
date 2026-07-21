@@ -1,4 +1,18 @@
 <?php
+// ---------------- SECURITY HEADERS ----------------
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+// ---------------- SECURE SESSION COOKIE ----------------
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']),
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
 session_start();
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -71,30 +85,52 @@ if (
     !isset($_SESSION['csrf_token']) ||
     !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
 ) {
-
-    die("CSRF token validation failed!");
-
+    die("CSRF token validation failed.");
 }
+
+unset($_SESSION['csrf_token']);
 
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
 
-    /* ---------------- FORM DATA ---------------- */
+/* ---------------- FORM DATA ---------------- */
 
 $firstName  = trim($_POST['fname'] ?? '');
-
 $lastName   = trim($_POST['lname'] ?? '');
-
 $email      = trim($_POST['email'] ?? '');
-
 $phone      = trim($_POST['Phonenumber'] ?? '');
-
 $messageText = trim($_POST['text'] ?? '');
+
+// First Name
+if (!empty($firstName) && !preg_match('/^[A-Za-z ]{2,50}$/', $firstName)) {
+    die("Invalid first name.");
+}
+
+// Last Name
+if (!empty($lastName) && !preg_match('/^[A-Za-z ]{2,50}$/', $lastName)) {
+    die("Invalid last name.");
+}
+
+// Email
+if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    die("Invalid email.");
+}
+
+// Phone
+if (!empty($phone) && !preg_match('/^[0-9]{10}$/', $phone)) {
+    die("Invalid phone number.");
+}
+
+// Feedback Required
+if (empty($messageText)) {
+    die("Feedback message is required.");
+}
 
 
 /* ---------------- XSS PROTECTION ---------------- */
+
 
 $firstNameSafe = htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8');
 
@@ -129,15 +165,45 @@ if (!in_array($fileExtension, $allowedExtensions)) {
 }
     $randomFileName = "";
 
-    if (!empty($_FILES["file"]["name"])) {
+if (!empty($_FILES["file"]["name"])) {
 
-        $randomFileName = bin2hex(random_bytes(16)) . "_" . basename($_FILES["file"]["name"]);
+    $allowedExtensions = ['jpg','jpeg','png','mp4','mov'];
 
-        $targetFile = "$uploadDir/$randomFileName";
+    $allowedMime = [
+        'image/jpeg',
+        'image/png',
+        'video/mp4',
+        'video/quicktime'
+    ];
 
-        move_uploaded_file($_FILES["file"]["tmp_name"], $targetFile);
+    $fileExtension = strtolower(
+        pathinfo($_FILES["file"]["name"], PATHINFO_EXTENSION)
+    );
 
+    if (!in_array($fileExtension, $allowedExtensions)) {
+        die("Invalid file extension.");
     }
+
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime = finfo_file($finfo, $_FILES["file"]["tmp_name"]);
+    finfo_close($finfo);
+
+    if (!in_array($mime, $allowedMime)) {
+        die("Invalid file type.");
+    }
+
+    if ($_FILES["file"]["size"] > 10 * 1024 * 1024) {
+        die("Maximum upload size is 10MB.");
+    }
+
+    $randomFileName = bin2hex(random_bytes(16)) . "_" . basename($_FILES["file"]["name"]);
+
+    $targetFile = "$uploadDir/$randomFileName";
+
+    if (!move_uploaded_file($_FILES["file"]["tmp_name"], $targetFile)) {
+        die("File upload failed.");
+    }
+}
 
 
 

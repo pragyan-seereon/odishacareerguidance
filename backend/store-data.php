@@ -1,4 +1,5 @@
 <?php
+session_start();
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -8,24 +9,45 @@ require '../PHPMailer/src/PHPMailer.php';
 require '../PHPMailer/src/SMTP.php';
 include "../admin/dbconn.php";
 
-    $option = isset($_POST['tab'])?$_POST['tab']:null;
+// Allow only POST requests
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    exit("Invalid Request");
+}
 
+// CSRF Validation
+if (
+    !isset($_POST['csrf_token']) ||
+    !isset($_SESSION['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+) {
+    exit("CSRF validation failed.");
+}
+
+$option = filter_input(INPUT_POST, 'tab', FILTER_VALIDATE_INT);
+
+if ($option === false || $option === null) {
+    exit("Invalid Request");
+}
     $errmsg = "";
 
     $data = array();
 
    if($option == 100)
 {
-    $career_name = $_POST['career_name'];
-    $page_name   = $_POST['page_name'];
+   $career_name = trim($_POST['career_name']);
+$page_name   = trim($_POST['page_name']);
 
-    // ---------------------------
-    // SAVE TO DATABASE
-    // ---------------------------
-    $det_sub = mysqli_query($conn, "INSERT INTO career_save_details (career_name, page_from) 
-    VALUES ('$career_name', '$page_name')");
+$stmt = $conn->prepare(
+"INSERT INTO career_save_details
+(career_name,page_from)
+VALUES (?,?)"
+);
 
-    if (mysqli_affected_rows($conn) > 0) {
+$stmt->bind_param("ss", $career_name, $page_name);
+
+$stmt->execute();
+
+if($stmt->affected_rows > 0){
 
         // ---------------------------
         // SEND EMAIL
@@ -107,6 +129,8 @@ include "../admin/dbconn.php";
             echo "0";
         }
 
+                $stmt->close();
+
     } else {
         echo "0";
     }
@@ -114,8 +138,7 @@ include "../admin/dbconn.php";
 
    if ($option == 101) {
 
-    $career_name = $_POST['career_name'];
-
+$career_name = $_POST['career_name'] ?? [];
     if (is_array($career_name) && !empty($career_name)) {
 
         $page_name = "Explore Your Interest";
@@ -158,8 +181,8 @@ include "../admin/dbconn.php";
 
             $careerList = "";
             foreach ($career_name as $career) {
-                $careerList .= "<li style='padding:6px 0;'>$career</li>";
-            }
+              $careerList .= "<li>" . htmlspecialchars($career, ENT_QUOTES, 'UTF-8') . "</li>";         
+                 }
 
             $mail->Body = '
             <table width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial;background:#f4f6f9;padding:30px;">
@@ -228,8 +251,7 @@ include "../admin/dbconn.php";
 
     if($option == 400)
 {
-    $option_name = $_POST['option_name'];
-
+$option_name = trim($_POST['option_name']);
     // Get user IP
     $user_ip = $_SERVER['REMOTE_ADDR'];
 

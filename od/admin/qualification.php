@@ -4,6 +4,8 @@ require_once('check-validate.php');
 
 include "dbconn.php";
 
+
+
 ?>
 
 <!DOCTYPE html>
@@ -288,12 +290,15 @@ include "dbconn.php";
 
 											<?php
 
-											$stm_sql = mysqli_query($conn,"select * from qualification where status='1' ORDER BY id DESC");
+$status = 1;
 
+$stmt = $conn->prepare("SELECT * FROM qualification WHERE status=? ORDER BY id DESC");
+$stmt->bind_param("i", $status);
+$stmt->execute();
+$stm_sql = $stmt->get_result();
 											$i=1;
 
-											while($res_stm = mysqli_fetch_array($stm_sql)){
-
+while($res_stm = $stm_sql->fetch_assoc()){
 												
 
 												$type=$res_stm['institute_typ'];
@@ -302,16 +307,14 @@ include "dbconn.php";
 
 
 
-												$cid = $res_stm['id'];
-
+$cid = (int)$res_stm['id'];
 											?>
 
                                                 <tr>
 
 												<td><?=$i;?></td>
 
-                                                    <td><?=$res_stm['name']?></td>
-
+<td><?=htmlspecialchars($res_stm['name'], ENT_QUOTES, 'UTF-8');?></td>
 													<?php
 
 													if($type==1){
@@ -342,7 +345,10 @@ include "dbconn.php";
 
 													?>
 
-													  <td><a href="edit_qualification.php?id=<?=$cid;?>">Edit</a> <a href="delete-row.php?id=<?=$cid;?>&table=qualification&page=qualification.php">Delete</a></td>
+													  <td><a href="edit_qualification.php?id=<?=$cid;?>">Edit</a><a href="delete-row.php?id=<?=$cid;?>&table=qualification&page=qualification.php&csrf_token=<?= $_SESSION['csrf_token']; ?>"
+onclick="return confirm('Delete this record?');">
+Delete
+</a></td>
 
 													    
 

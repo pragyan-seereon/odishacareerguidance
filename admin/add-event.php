@@ -9,6 +9,11 @@ if(empty($_SESSION['csrf_token'])){
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+header("X-XSS-Protection: 1; mode=block");
+
 /* ---------- SELECT DATABASE ---------- */
 mysqli_select_db($conn, "ama_career");
 
@@ -83,36 +88,52 @@ function uploadDocument($file,$path){
     }
 }
 /* ---------- EDIT FETCH ---------- */
-$id = $_GET['id'] ?? '';
+$id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 $event = [];
 
-if (!empty($id)) {
-    $res = mysqli_query($conn, "SELECT * FROM events WHERE id='$id'");
-    $event = mysqli_fetch_assoc($res);
+if ($id > 0) {
+    $stmt = mysqli_prepare($conn, "SELECT * FROM events WHERE id=?");
+    mysqli_stmt_bind_param($stmt, "i", $id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $event = mysqli_fetch_assoc($result);
+    mysqli_stmt_close($stmt);
 }
 
 /* ---------- DELETE ---------- */
 if (isset($_GET['delete_id'])) {
 
-    $deleteId = $_GET['delete_id'];
-
+   $deleteId = (int)($_GET['delete_id'] ?? 0);
     // delete cover
-    $row = mysqli_fetch_assoc(mysqli_query($conn, "SELECT cover_image FROM events WHERE id='$deleteId'"));
+  $stmt = mysqli_prepare($conn, "SELECT cover_image FROM events WHERE id=?");
+  mysqli_stmt_bind_param($stmt, "i", $deleteId);
+  mysqli_stmt_execute($stmt);
+  $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+  mysqli_stmt_close($stmt);
     if (!empty($row['cover_image'])) {
         $file = "../upload/events/" . $row['cover_image'];
         if (file_exists($file)) unlink($file);
     }
 
     // delete gallery
-    $imgs = mysqli_query($conn, "SELECT image FROM event_images WHERE event_id='$deleteId'");
+$stmt = mysqli_prepare($conn, "SELECT image FROM event_images WHERE event_id=?");
+mysqli_stmt_bind_param($stmt, "i", $deleteId);
+mysqli_stmt_execute($stmt);
+$imgs = mysqli_stmt_get_result($stmt);
+mysqli_stmt_close($stmt);
     while ($img = mysqli_fetch_assoc($imgs)) {
         $file = "../upload/events/" . $img['image'];
         if (file_exists($file)) unlink($file);
     }
 
-    mysqli_query($conn, "DELETE FROM event_images WHERE event_id='$deleteId'");
-    mysqli_query($conn, "DELETE FROM events WHERE id='$deleteId'");
-
+$stmt = mysqli_prepare($conn, "DELETE FROM event_images WHERE event_id=?");
+mysqli_stmt_bind_param($stmt, "i", $deleteId);
+mysqli_stmt_execute($stmt);
+mysqli_stmt_close($stmt);
+$stmt = mysqli_prepare($conn, "DELETE FROM events WHERE id=?");
+mysqli_stmt_bind_param($stmt, "i", $deleteId);
+mysqli_stmt_execute($stmt);
+mysqli_stmt_close($stmt);
     saveAuditLog(
     $conn,
     "Events",
@@ -127,26 +148,27 @@ if (isset($_GET['delete_id'])) {
 /* ---------- AJAX SAVE ---------- */
 if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
   
-if(
-        !isset($_POST['csrf_token']) ||
-        $_POST['csrf_token'] !== $_SESSION['csrf_token']
-    ){
-        echo json_encode([
-            'success' => false,
-            'message' => 'CSRF validation failed'
-        ]);
-        exit;
-    }
+if (
+    empty($_POST['csrf_token']) ||
+    empty($_SESSION['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+) {
+    echo json_encode([
+        'success' => false,
+        'message' => 'Invalid CSRF Token'
+    ]);
+    exit;
+}
     
     $res = ['success' => false];
 
     $id = $_POST['id'] ?? '';
 
-    $event_name = $_POST['event_name'];
-    $description = $_POST['description'];
-    $location = $_POST['location'];
-    $event_date = $_POST['event_date'];
-    $priority = $_POST['priority'];
+   $event_name = trim($_POST['event_name'] ?? '');
+   $description = trim($_POST['description'] ?? '');
+   $location = trim($_POST['location'] ?? '');
+   $event_date = $_POST['event_date'] ?? '';
+   $priority = (int)($_POST['priority'] ?? 0);
 
     if (empty($priority)) {
         $priority = getNextPriority($conn);
@@ -169,8 +191,16 @@ if(isset($_FILES['report_file']) && $_FILES['report_file']['error'] == 0){
     $report = uploadDocument($_FILES['report_file'],$reportDir);
 }
 
-$youtube_link = $_POST['youtube_link'];
-$attendance_link = $_POST['attendance_link'];
+$youtube_link = trim($_POST['youtube_link'] ?? '');
+$attendance_link = trim($_POST['attendance_link'] ?? '');
+
+if ($youtube_link && !filter_var($youtube_link, FILTER_VALIDATE_URL)) {
+    $youtube_link = '';
+}
+
+if ($attendance_link && !filter_var($attendance_link, FILTER_VALIDATE_URL)) {
+    $attendance_link = '';
+}
 
 $show_youtube = isset($_POST['show_youtube']) ? 1 : 0;
 $show_attendance = isset($_POST['show_attendance']) ? 1 : 0;
@@ -184,9 +214,29 @@ $show_attendance = isset($_POST['show_attendance']) ? 1 : 0;
             exit;
         }
 
-        mysqli_query($conn, "INSERT INTO events(event_name,description,location,event_date,cover_image,priority,report_file,youtube_link,attendance_link,show_youtube,show_attendance)
-        VALUES('$event_name','$description','$location','$event_date','$newCover','$priority','$report','$youtube_link','$attendance_link','$show_youtube','$show_attendance')");
+        $stmt = mysqli_prepare($conn, "INSERT INTO events
+(event_name,description,location,event_date,cover_image,priority,report_file,youtube_link,attendance_link,show_youtube,show_attendance)
+VALUES(?,?,?,?,?,?,?,?,?,?,?)");
 
+mysqli_stmt_bind_param(
+    $stmt,
+    "sssssisssii",
+    $event_name,
+    $description,
+    $location,
+    $event_date,
+    $newCover,
+    $priority,
+    $report,
+    $youtube_link,
+    $attendance_link,
+    $show_youtube,
+    $show_attendance
+);
+
+mysqli_stmt_execute($stmt);
+$event_id = mysqli_insert_id($conn);
+mysqli_stmt_close($stmt);
         $event_id = mysqli_insert_id($conn);
          saveAuditLog(
     $conn,
@@ -218,19 +268,39 @@ if ($report) {
     $reportFile = $report;
 }
 
-mysqli_query($conn, "UPDATE events SET
-    event_name='$event_name',
-    description='$description',
-    location='$location',
-    event_date='$event_date',
-    cover_image='$cover',
-    priority='$priority',
-    report_file='$reportFile',
-    youtube_link='$youtube_link',
-    attendance_link='$attendance_link',
-    show_youtube='$show_youtube',
-    show_attendance='$show_attendance'
-WHERE id='$id'");
+$stmt = mysqli_prepare($conn, "UPDATE events SET
+event_name=?,
+description=?,
+location=?,
+event_date=?,
+cover_image=?,
+priority=?,
+report_file=?,
+youtube_link=?,
+attendance_link=?,
+show_youtube=?,
+show_attendance=?
+WHERE id=?");
+
+mysqli_stmt_bind_param(
+    $stmt,
+    "sssssisssiii",
+    $event_name,
+    $description,
+    $location,
+    $event_date,
+    $cover,
+    $priority,
+    $reportFile,
+    $youtube_link,
+    $attendance_link,
+    $show_youtube,
+    $show_attendance,
+    $id
+);
+
+mysqli_stmt_execute($stmt);
+mysqli_stmt_close($stmt);
 
         $event_id = $id;
         saveAuditLog(
@@ -261,8 +331,12 @@ WHERE id='$id'");
                 $new = time() . rand(1000, 9999) . "_" . $i . "." . $ext;
                 move_uploaded_file($_FILES['gallery']['tmp_name'][$i], $uploadDir . $new);
 
-                mysqli_query($conn, "INSERT INTO event_images(event_id,image,priority)
-            VALUES('$event_id','$new','$nextPriority')");
+                $stmt = mysqli_prepare($conn, "INSERT INTO event_images(event_id,image,priority)
+VALUES(?,?,?)");
+
+mysqli_stmt_bind_param($stmt, "isi", $event_id, $new, $nextPriority);
+mysqli_stmt_execute($stmt);
+mysqli_stmt_close($stmt);
 
                 $nextPriority++; // ✅ increment for next image
             }
@@ -384,30 +458,30 @@ WHERE id='$id'");
                                 <div class="form-group">
                                     <label>Event Name <span class="text-danger">*</span></label>
                                     <input type="text" name="event_name" class="form-control"
-                                        value="<?= $event['event_name'] ?? '' ?>" required>
+                                        value="<?= htmlspecialchars($event['event_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>" required>
                                 </div>
 
                                 <div class="form-group">
                                     <label>Description</label>
-                                    <textarea name="description" class="form-control"><?= $event['description'] ?? '' ?></textarea>
+                                    <textarea name="description" class="form-control"><?= htmlspecialchars($event['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                                 </div>
 
                                 <div class="form-group">
                                     <label>Location</label>
                                     <input type="text" name="location" class="form-control"
-                                        value="<?= $event['location'] ?? '' ?>">
+                                        value="<?= htmlspecialchars($event['location'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 </div>
 
                                 <div class="form-group">
                                     <label>Date</label>
                                     <input type="date" name="event_date" class="form-control"
-                                        value="<?= $event['event_date'] ?? '' ?>">
+                                        value="<?= htmlspecialchars($event['event_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 </div>
 
                                 <div class="form-group">
                                     <label>Priority</label>
                                     <input type="number" name="priority" class="form-control"
-                                        value="<?= $event['priority'] ?? '' ?>">
+                                        value="<?= htmlspecialchars($event['priority'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 </div>
 
                                 <!-- COVER -->
@@ -480,7 +554,8 @@ WHERE id='$id'");
 <div class="form-group">
     <label>YouTube Livestream Link</label>
     <input type="text" name="youtube_link" class="form-control"
-           value="<?= $event['youtube_link'] ?? '' ?>">
+                  value="<?= htmlspecialchars($event['youtube_link'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+
 
     <label>
         <input type="checkbox" name="show_youtube"
@@ -493,7 +568,7 @@ WHERE id='$id'");
 <div class="form-group">
     <label>Attendance Link</label>
     <input type="text" name="attendance_link" class="form-control"
-           value="<?= $event['attendance_link'] ?? '' ?>">
+           value="<?= htmlspecialchars($event['attendance_link'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 
     <label>
         <input type="checkbox" name="show_attendance"

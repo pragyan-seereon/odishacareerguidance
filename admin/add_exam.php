@@ -1,21 +1,49 @@
 <?php
 
+session_start();
 include "dbconn.php";
 
-if (!empty($_POST['action']) && $_POST['action'] == "add") {
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
-	extract($_POST);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] == "add") {
 
+    if (
+        !isset($_POST['csrf_token']) ||
+        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+    ) {
+        die("Invalid CSRF Token");
+    }
+$name = trim($_POST['name']);
+$qualification = intval($_POST['qualification']);
+$institute_typ = intval($_POST['institute_typ']);
+$location = intval($_POST['location']);
+$about = $_POST['about'];
+$link = trim($_POST['link']);
 	
 
-	$name = mysqli_real_escape_string($conn ,"$name");
+	// $name = mysqli_real_escape_string($conn ,"$name");
 
 
 
-$insert = mysqli_query($conn , "INSERT INTO `entnace_exam`( `name`, `qualification`, `type`, `location`, `description`, `link`) VALUES
+$stmt = $conn->prepare("
+INSERT INTO entnace_exam
+(name, qualification, type, location, description, link)
+VALUES (?, ?, ?, ?, ?, ?)
+");
 
- ('$name','$qualification','$institute_typ','$location','$about','$link')");
+$stmt->bind_param(
+    "siiiss",
+    $name,
+    $qualification,
+    $institute_typ,
+    $location,
+    $about,
+    $link
+);
 
+$insert = $stmt->execute();
 
 
 if($insert){
@@ -577,6 +605,11 @@ if($insert){
 									<form name="strmfrm" method="post" action="add_exam.php" enctype="multipart/form-data">
 
 									<input type="hidden" name="action" value="add">
+                                    <input
+    type="hidden"
+    name="csrf_token"
+    value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>"
+>
 
 										<div class="form-group">
 
@@ -670,7 +703,7 @@ if($insert){
 
                                             <div class="controls">
 
-                                                <input type="text" class="form-control" id="field-1" name="name">
+                                                <input type="text" class="form-control" id="field-1" name="name" value="<?= isset($name) ? htmlspecialchars($name, ENT_QUOTES, 'UTF-8') : ''; ?>">
 
                                             </div>
 
@@ -714,8 +747,11 @@ if($insert){
 
 										 <div class="controls">
 
-											<input type="text" name="link" class="form-control">
-
+<input
+type="text"
+name="link"
+class="form-control"
+value="<?= isset($link) ? htmlspecialchars($link, ENT_QUOTES, 'UTF-8') : ''; ?>">
 												
 
                                             </div>

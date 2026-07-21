@@ -1,6 +1,18 @@
 <?php
+// Secure session cookie
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']), // true on HTTPS
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
 session_start();
 
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
 
 /* ---------------- CSRF TOKEN ---------------- */
 
@@ -186,16 +198,21 @@ if (!empty($data['image'])) {
 
 					<div class="my-carrer-my-identity-form">
 
-						<form action="my-career-my-identity-save.php" method="POST" enctype="multipart/form-data">
-						
-						<input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
-
+<form
+action="my-career-my-identity-save.php"
+method="POST"
+enctype="multipart/form-data"
+autocomplete="off">						
+<input
+type="hidden"
+name="csrf_token"
+value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
 							<div class="row">
 
 								<div class="col-md-6 col-6">
 
-									<input type="text" class="form-control form-control-lg" placeholder=" First Name" name="fname">
+									<input type="text" class="form-control form-control-lg" placeholder=" First Name" name="fname" maxlength="50"    pattern="^[A-Za-z ]{2,50}$">
 
 								</div>
 
@@ -203,13 +220,13 @@ if (!empty($data['image'])) {
 
 								<div class="col-md-6 col-6">
 
-									<input type="text" class="form-control form-control-lg" placeholder=" Last Name" name="lname">
+									<input type="text" class="form-control form-control-lg" placeholder=" Last Name" name="lname" maxlength="50" pattern="[A-Za-z ]+">
 
 								</div>
 
 								<div class="col-md-6 col-6">
 
-									<input type="text" class="form-control form-control-lg" placeholder="* Email" name="email" required>
+									<input type="text" class="form-control form-control-lg" placeholder="* Email" name="email" maxlength="100" required>
 
 								</div>
 								<div class="col-md-6 col-6">
@@ -232,32 +249,32 @@ if (!empty($data['image'])) {
 
 								<div class="col-md-12 col-12">
 									<label> Q1. Based on your skills, personality and interests, what Career do you want to pursue in future?</label>
-									<textarea class="form-control  form-control-lg mb-3" name="q1" required></textarea>
+									<textarea class="form-control  form-control-lg mb-3" name="q1" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q2. How are you preparing yourself for that career?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q2" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q2" maxlength="1000"  required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q3. After receiving career guidance, have you thought about any backup career options? If yes, what is that?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q3" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q3" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q4. How will you prepare yourself for the chosen alternative/backup career option?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q4" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q4" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q5. What other guidance do you need which will help you to pursue your aspired Career?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q5" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q5" maxlength="1000" required></textarea>
 								</div>
 
 								<div class="col-md-12 col-12">
 									<label>Q6. To achieve your career goals or dreams, which skills, personality or interests will you focus on developing?</label>
-									<textarea class="form-control form-control-lg mb-3" name="q6" required></textarea>
+									<textarea class="form-control form-control-lg mb-3" name="q6" maxlength="1000" required></textarea>
 								</div>
 
 
@@ -271,7 +288,7 @@ if (!empty($data['image'])) {
 
 									<label for="myfile">Upload Photo/Video:</label>
 
-									<input class="form-control form-control-lg" name="file" type="file" placeholder="Send a Message">
+									<input class="form-control form-control-lg" name="file" type="file" placeholder="Send a Message" accept=".jpg,.jpeg,.png,.mp4">
 
 								</div>
 
@@ -294,8 +311,11 @@ if (!empty($data['image'])) {
 				<div class="col-md-6">
 
 					<div class="my-carrer-my-identity-img">
-						<img src="<?= $imagePath ?>" class="img-fluid">
-					</div>
+<img
+src="<?= htmlspecialchars($imagePath, ENT_QUOTES, 'UTF-8'); ?>"
+class="img-fluid"
+alt="Career Image">					
+</div>
 
 				</div>
 

@@ -1,6 +1,9 @@
 <?php
 include "dbconn.php";
 
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
 /* ---------- SELECT DATABASE ---------- */
 mysqli_select_db($conn, "ama_career_odia");
 ?>
@@ -107,46 +110,53 @@ table.dataTable td:hover {
                                 <tbody>
 
                                 <?php
-                                $sql = mysqli_query($conn, "SELECT * FROM events ORDER BY id DESC");
-
+$stmt = mysqli_prepare($conn, "SELECT * FROM events ORDER BY id DESC");
+mysqli_stmt_execute($stmt);
+$sql = mysqli_stmt_get_result($stmt);
                                 while($row = mysqli_fetch_assoc($sql)){
                                     
                                     $event_id = $row['id'];
 
                                     // Count gallery images
-                                    $count = mysqli_fetch_assoc(mysqli_query($conn, 
-                                        "SELECT COUNT(*) as total FROM event_images WHERE event_id='$event_id'"
-                                    ));
+                                 $stmtCount = mysqli_prepare(
+    $conn,
+    "SELECT COUNT(*) AS total FROM event_images WHERE event_id=?"
+);
+
+mysqli_stmt_bind_param($stmtCount, "i", $event_id);
+mysqli_stmt_execute($stmtCount);
+
+$count = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount));
                                 ?>
                                     <tr>
 
                                         <!-- COVER IMAGE -->
                                         <td>
-                                            <img src="../od/upload/events/<?=$row['cover_image']?>" class="event-img">
-                                        </td>
+<img src="../od/upload/events/<?= urlencode($row['cover_image']) ?>" class="event-img">                                       
+ </td>
 
                                         <!-- NAME -->
-                                        <td><?=$row['event_name']?></td>
+                                        <td><?= htmlspecialchars($row['event_name'], ENT_QUOTES, 'UTF-8') ?></td>
 
                                         <!-- LOCATION -->
-                                        <td><?=$row['location']?></td>
+                                        <td><?= htmlspecialchars($row['location'], ENT_QUOTES, 'UTF-8') ?></td>
 
                                         <!-- DATE -->
-                                        <td><?=$row['event_date']?></td>
+                                        <td><?= htmlspecialchars($row['event_date'], ENT_QUOTES, 'UTF-8') ?></td>
 
                                         <!-- GALLERY COUNT -->
-                                        <td><?=$count['total']?> Images</td>
+                                        <td><?= htmlspecialchars($count['total'], ENT_QUOTES, 'UTF-8') ?> Images</td>
 
                                         <!-- ACTION -->
                                         <td>
-                                            <a href="add-event.php?id=<?=$row['id']?>">Edit</a> |
+                                            <a href="add-event.php?id=<?= (int)$row['id'] ?>">Edit</a> |
 
-                                            <a href="add-event.php?delete_id=<?=$row['id']?>"
+                                            <a href="add-event.php?delete_id=<?= (int)$row['id'] ?>"
 onclick="return confirm('Delete this event?')">
 Delete
 </a> |
 
-                                            <a href="event-gallery.php?id=<?=$row['id']?>">View Gallery</a>
+                                            <a href="event-gallery.php?id=<?= (int)$row['id'] ?>">View Gallery</a>
                                         </td>
 
                                     </tr>

@@ -1,36 +1,72 @@
 <?php
+session_start();
+
 include "dbconn.php";
 mysqli_select_db($conn, "ama_career");
 
-$event_id = $_GET['id'] ?? '';
-$delete_id = $_GET['delete_id'] ?? '';
+/* ---------------- Security Headers ---------------- */
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+/* ---------------- CSRF Token ---------------- */
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$event_id  = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+$delete_id = filter_input(INPUT_GET, 'delete_id', FILTER_VALIDATE_INT);
 
 if (!$event_id) {
-    echo "Invalid Event";
-    exit;
+    exit("Invalid Event");
 }
 
 /* ---------- DELETE IMAGE ---------- */
-if ($delete_id) {
+if ($delete_id && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $getImg = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM event_images WHERE id='$delete_id'"));
+    if (
+        empty($_POST['csrf_token']) ||
+        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+    ) {
+        die("Invalid CSRF token.");
+    }
+
+    $stmt = $conn->prepare("SELECT image FROM event_images WHERE id=?");
+    $stmt->bind_param("i", $delete_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $getImg = $result->fetch_assoc();
+    $stmt->close();
 
     if ($getImg) {
-        $file = "../upload/events/" . $getImg['image'];
 
-        if (file_exists($file)) {
+        $filename = basename($getImg['image']);
+        $file = "../upload/events/" . $filename;
+
+        if (is_file($file)) {
             unlink($file);
         }
 
-        mysqli_query($conn, "DELETE FROM event_images WHERE id='$delete_id'");
+        $stmt = $conn->prepare("DELETE FROM event_images WHERE id=?");
+        $stmt->bind_param("i", $delete_id);
+        $stmt->execute();
+        $stmt->close();
     }
 
-    echo "<script>window.location='event-gallery.php?id=$event_id';</script>";
+    header("Location: event-gallery.php?id=".$event_id);
     exit;
 }
 
 /* FETCH EVENT */
-$event = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM events WHERE id='$event_id'"));
+$stmt = $conn->prepare("SELECT * FROM events WHERE id=?");
+$stmt->bind_param("i", $event_id);
+$stmt->execute();
+$event = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+
+if (!$event) {
+    exit("Event not found.");
+}
 ?>
 
 <!DOCTYPE html>
@@ -82,7 +118,7 @@ $event = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM events WHERE id='
             <div class="col-xl-12">
                 <div class="page-title">
                     <h1 class="title">
-                        EVENT PHOTOS (<?= $event['event_name'] ?>)
+                        EVENT PHOTOS (<?= htmlspecialchars($event['event_name'], ENT_QUOTES, 'UTF-8') ?>)
                     </h1>
                 </div>
                 <!-- Back Button -->
@@ -131,9 +167,12 @@ $event = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM events WHERE id='
                                 <tbody>
 
                                 <?php
-                                $sql = mysqli_query($conn, "SELECT * FROM event_images WHERE event_id='$event_id' ORDER BY priority ASC");
+                               $stmt = $conn->prepare("SELECT * FROM event_images WHERE event_id=? ORDER BY priority ASC");
+$stmt->bind_param("i", $event_id);
+$stmt->execute();
+$result = $stmt->get_result();
 
-                                while($row = mysqli_fetch_assoc($sql)){
+while ($row = $result->fetch_assoc()) {
                                 ?>
                                     <tr>
 
@@ -142,24 +181,25 @@ $event = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM events WHERE id='
                                         </td> -->
 
                                         <td>
-                                            <img src="../upload/events/<?= $row['image'] ?>" class="img-thumb">
-                                        </td>
+<img src="../upload/events/<?= htmlspecialchars($row['image'], ENT_QUOTES, 'UTF-8') ?>" class="img-thumb">                                        </td>
 
-                                        <td><?= $row['priority'] ?></td>
+                                        <td><?= (int)$row['priority'] ?></td>
 
                                         <td>
-                                            <a href="add-event-images.php?id=<?= $event_id ?>&img_id=<?= $row['id'] ?>">
+                                            <a href="add-event-images.php?id=<?= (int)$event_id ?>&img_id=<?= (int)$row['id'] ?>">
                                                 Edit
                                             </a> |
 
-                                            <a href="event-gallery.php?id=<?= $event_id ?>&delete_id=<?= $row['id'] ?>"
+                                            <a href="event-gallery.php?id=<?= (int)$event_id ?>&delete_id=<?= (int)$row['id'] ?>"
                                                onclick="return confirm('Delete this image?')">
                                                Delete
                                             </a>
                                         </td>
 
                                     </tr>
-                                <?php } ?>
+                                <?php } 
+                                $stmt->close();
+                                ?>
 
                                 </tbody>
 

@@ -1,6 +1,12 @@
 <?php
+session_start();
+
 include "admin/dbconn.php";
 
+// Generate CSRF Token
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 
 <!DOCTYPE html>
@@ -127,6 +133,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 	<section class="draw-your-future pb-5">
 		<div class="container">
 			<form action="draw-your-future-save.php" method="post" enctype="multipart/form-data">
+				<input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
 				<h1 class="heading-one1 mt-2">Imagine Your Future</h1>
 				<p style="color:#0000E6" class="">Let’s imagine who you want to be when you grow up! What do you see yourself doing when you are older? What career will you have? You can draw, paint, write, take pictures, make a collage on a page, express your ideas in any way!</p>
 				<p class="" style="color:#0000cb">Remember, whether you are a girl or a boy, you can have the same career dreams!</p>

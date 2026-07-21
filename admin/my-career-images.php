@@ -1,6 +1,19 @@
 <?php
 include "dbconn.php";
+require_once('check-validate.php');
 
+/* Select Database */
+mysqli_select_db($conn, "ama_career");
+
+/* Security Headers */
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+/* CSRF Token */
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 ?>
 
 <!DOCTYPE html>
@@ -98,29 +111,33 @@ table.dataTable td:hover {
                                 <tbody>
 
                                 <?php
-                                $sql = mysqli_query($conn, "SELECT * FROM my_career_images ORDER BY priority ASC");
+                    $stmt = mysqli_prepare($conn, "SELECT id, image, priority FROM my_career_images ORDER BY priority ASC");
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
 
-                                while($row = mysqli_fetch_assoc($sql)){
+while ($row = mysqli_fetch_assoc($result)) {
                                 ?>
                                     <tr>
 
                                         <td>
-                                            <img src="../upload/my-career/<?=$row['image']?>"
+                                            <img src="../upload/my-career/<?= htmlspecialchars($row['image'], ENT_QUOTES, 'UTF-8') ?>"
                                                  style="width:100px;height:100px;">
                                         </td>
 
-                                        <td><?=$row['priority']?></td>
+                                        <td><?= htmlspecialchars($row['priority'], ENT_QUOTES, 'UTF-8') ?></td>
 
                                         <td>
-                                            <a href="add-my-career-images.php?id=<?=$row['id']?>">Edit</a> |
-                                           <a href="add-my-career-images.php?delete_id=<?=$row['id']?>"
-                                                  onclick="return confirm('Are you sure?')">
+                                            <a href="add-my-career-images.php?id=<?= (int)$row['id'] ?>">Edit</a> |
+<a href="add-my-career-images.php?delete_id=<?= (int)$row['id'] ?>&csrf_token=<?= urlencode($_SESSION['csrf_token']) ?>"                                                  onclick="return confirm('Are you sure?')">
                                                Delete
                                             </a>
                                         </td>
 
                                     </tr>
-                                <?php } ?>
+                                <?php } 
+                                    mysqli_stmt_close($stmt);
+
+                                ?>
 
                                 </tbody>
 

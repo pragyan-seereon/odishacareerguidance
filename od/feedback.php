@@ -1,5 +1,28 @@
 <?php
 
+// ---------------- SECURITY HEADERS ----------------
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+
+// ---------------- SECURE SESSION COOKIE ----------------
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => isset($_SERVER['HTTPS']),
+    'httponly' => true,
+    'samesite' => 'Strict'
+]);
+
+session_start();
+
+// ---------------- CSRF TOKEN ----------------
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$csrf_token = $_SESSION['csrf_token'];
+
 include 'admin/dbconn.php';
 
 ?>
@@ -138,32 +161,59 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 						<div class="my-carrer-my-identity-form">
 
-							<form action="feedback-save.php" method="post" enctype="multipart/form-data">
+<form action="feedback-save.php"
+      method="post"
+      enctype="multipart/form-data"
+      onsubmit="return validateFeedback();">
+<input
+    type="hidden"
+    name="csrf_token"
+    value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
 							    <div class="row">
 
 							      	<div class="col-md-6 col-6">
 
-							        <input type="text" class="form-control form-control-lg" placeholder=" ପ୍ରଥମ ନାମ" name="fname">
-
+<input
+type="text"
+name="fname"
+class="form-control form-control-lg"
+placeholder="ପ୍ରଥମ ନାମ"
+maxlength="50"
+pattern="^[A-Za-z ]{2,50}$">
 							      	</div>
 
 							      	<div class="col-md-6 col-6">
 
-							        <input type="text" class="form-control form-control-lg" placeholder=" ଶେଷ ନାମ" name="lname">
-
+<input
+type="text"
+name="lname"
+class="form-control form-control-lg"
+placeholder="ଶେଷ ନାମ"
+maxlength="50"
+pattern="^[A-Za-z ]{2,50}$">
 							      	</div>
 
 							      	<div class="col-md-6 col-6">
 
-							        <input type="tel" class="form-control form-control-lg" placeholder=" ମୋବାଇଲ୍ ନମ୍ବର" name="Phonenumber">
-
+<input
+type="tel"
+name="Phonenumber"
+class="form-control form-control-lg"
+placeholder="ମୋବାଇଲ୍ ନମ୍ବର"
+pattern="[0-9]{10}"
+maxlength="10"
+oninput="this.value=this.value.replace(/[^0-9]/g,'')">
 							      	</div>
 
 							      	<div class="col-md-6 col-6">
 
-							        <input type="email" class="form-control form-control-lg" placeholder="* ଇମେଲ୍" name="email" required>
-
+<input
+type="email"
+name="email"
+class="form-control form-control-lg"
+placeholder="ଇମେଲ୍"
+maxlength="100">
 							      	</div>
 
 							      	<div class="col-md-12 col-12">
@@ -176,8 +226,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 							      	<label for="myfile">ଫୋଟୋ ଏବଂ ଭିଡିଓ ଅପଲୋଡ କରନ୍ତୁ</label>
 
-							      	<input class="form-control form-control-lg" name="file" type="file">
-
+<input
+class="form-control form-control-lg"
+name="file"
+type="file"
+accept=".jpg,.jpeg,.png,.mp4,.mov">
 							  		</div>
 
 							      
@@ -325,6 +378,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 		<?php include "include/before-footer.php";?>
 
 		<!-- -------------footer end---------- -->
+		 <script>
+
+function validateFeedback() {
+
+    let msg = document.getElementById("comment").value.trim();
+
+    if (msg === "") {
+
+        alert("ଦୟାକରି ଆପଣଙ୍କ ମତାମତ ଲେଖନ୍ତୁ।");
+
+        return false;
+
+    }
+
+    return true;
+
+}
+
+</script>
 
 	</body>
 

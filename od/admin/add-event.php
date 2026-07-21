@@ -1,9 +1,13 @@
 <?php
+
 include "dbconn.php";
+require_once("check-validate.php");
 
-require_once('check-validate.php');
+/* Security Headers */
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
 
-/* ---------- SELECT DATABASE ---------- */
 mysqli_select_db($conn, "ama_career_odia");
 
 /* ---------- TABLES ---------- */
@@ -32,17 +36,34 @@ function isImage($ext)
     return in_array($ext, ['jpg', 'jpeg', 'png', 'gif']);
 }
 
-function uploadFile($file, $path)
+function uploadFile($file,$path)
 {
-    if ($file['error'] != 0) return null;
+    if($file['error']!=UPLOAD_ERR_OK)
+        return null;
 
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if (!isImage($ext)) return null;
+    if($file['size']>5*1024*1024)
+        return null;
 
-    if (!file_exists($path)) mkdir($path, 0777, true);
+    $finfo=finfo_open(FILEINFO_MIME_TYPE);
 
-    $name = time() . rand(1000, 9999) . "." . $ext;
-    move_uploaded_file($file['tmp_name'], $path . $name);
+    $mime=finfo_file($finfo,$file['tmp_name']);
+
+    $allowed=[
+        'image/jpeg'=>'jpg',
+        'image/png'=>'png',
+        'image/gif'=>'gif'
+    ];
+
+    if(!isset($allowed[$mime]))
+        return null;
+
+    if(!file_exists($path))
+        mkdir($path,0755,true);
+
+    $name=bin2hex(random_bytes(16)).".".$allowed[$mime];
+
+    move_uploaded_file($file['tmp_name'],$path.$name);
+
     return $name;
 }
 
@@ -56,6 +77,11 @@ function getNextPriority($conn)
 function uploadDocument($file, $path)
 {
 
+$allowed = [
+    'application/pdf'=>'pdf',
+    'application/msword'=>'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'=>'docx'
+];
     if (!isset($file) || $file['error'] != 0) {
         return null;
     }
@@ -69,6 +95,7 @@ function uploadDocument($file, $path)
     if (!file_exists($path)) {
         mkdir($path, 0777, true);
     }
+    
 
     $name = time() . rand(1000, 9999) . "." . $ext;
 
@@ -80,19 +107,26 @@ function uploadDocument($file, $path)
 }
 
 /* ---------- EDIT FETCH ---------- */
-$id = $_GET['id'] ?? '';
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 $event = [];
 
 if (!empty($id)) {
-    $res = mysqli_query($conn, "SELECT * FROM events WHERE id='$id'");
-    $event = mysqli_fetch_assoc($res);
+    $stmt = mysqli_prepare($conn,"SELECT * FROM events WHERE id=?");
+mysqli_stmt_bind_param($stmt,"i",$id);
+mysqli_stmt_execute($stmt);
+
+$result=mysqli_stmt_get_result($stmt);
+$event=mysqli_fetch_assoc($result);
 }
 
 /* ---------- DELETE ---------- */
 if (isset($_GET['delete_id'])) {
 
-    $deleteId = $_GET['delete_id'];
+$deleteId = filter_input(INPUT_GET, 'delete_id', FILTER_VALIDATE_INT);
 
+if(!$deleteId){
+    exit("Invalid Request");
+}
     // delete cover
     $row = mysqli_fetch_assoc(mysqli_query($conn, "SELECT cover_image FROM events WHERE id='$deleteId'"));
     if (!empty($row['cover_image'])) {
@@ -107,8 +141,13 @@ if (isset($_GET['delete_id'])) {
         if (file_exists($file)) unlink($file);
     }
 
-    mysqli_query($conn, "DELETE FROM event_images WHERE event_id='$deleteId'");
-    mysqli_query($conn, "DELETE FROM events WHERE id='$deleteId'");
+   $stmt=mysqli_prepare($conn,"DELETE FROM event_images WHERE event_id=?");
+mysqli_stmt_bind_param($stmt,"i",$deleteId);
+mysqli_stmt_execute($stmt);
+
+$stmt=mysqli_prepare($conn,"DELETE FROM events WHERE id=?");
+mysqli_stmt_bind_param($stmt,"i",$deleteId);
+mysqli_stmt_execute($stmt);
 
     header("Location: events-list.php");
     exit;
@@ -116,16 +155,26 @@ if (isset($_GET['delete_id'])) {
 
 /* ---------- AJAX SAVE ---------- */
 if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
+    if (
+    empty($_POST['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+) {
+    echo json_encode([
+        "success"=>false,
+        "message"=>"Invalid CSRF Token"
+    ]);
+    exit;
+}
 
     $res = ['success' => false];
 
     $id = $_POST['id'] ?? '';
 
-    $event_name = $_POST['event_name'];
-    $description = $_POST['description'];
-    $location = $_POST['location'];
-    $event_date = $_POST['event_date'];
-    $priority = $_POST['priority'];
+    $event_name=trim($_POST['event_name'] ?? '');
+$description=trim($_POST['description'] ?? '');
+$location=trim($_POST['location'] ?? '');
+$event_date=$_POST['event_date'] ?? '';
+$priority=(int)($_POST['priority'] ?? 0);
 
     if (empty($priority)) {
         $priority = getNextPriority($conn);
@@ -148,12 +197,11 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
     if (isset($_FILES['report_file']) && $_FILES['report_file']['error'] == 0) {
         $report = uploadDocument($_FILES['report_file'], $reportDir);
     }
+$youtube_link=filter_var($_POST['youtube_link'] ?? '',FILTER_SANITIZE_URL);
+$attendance_link=filter_var($_POST['attendance_link'] ?? '',FILTER_SANITIZE_URL);
 
-    $youtube_link = $_POST['youtube_link'];
-    $attendance_link = $_POST['attendance_link'];
-
-    $show_youtube = isset($_POST['show_youtube']) ? 1 : 0;
-    $show_attendance = isset($_POST['show_attendance']) ? 1 : 0;
+$show_youtube=isset($_POST['show_youtube'])?1:0;
+$show_attendance=isset($_POST['show_attendance'])?1:0;
 
     /* ---------- INSERT ---------- */
     if (empty($id)) {
@@ -164,9 +212,33 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
             exit;
         }
 
-        mysqli_query($conn, "INSERT INTO events(event_name,description,location,event_date,cover_image,priority,report_file,youtube_link,attendance_link,show_youtube,show_attendance)
-        VALUES('$event_name','$description','$location','$event_date','$newCover','$priority','$report','$youtube_link','$attendance_link','$show_youtube','$show_attendance')");
+       $stmt=mysqli_prepare($conn,"
+INSERT INTO events
+(event_name,description,location,event_date,cover_image,priority,
+report_file,youtube_link,attendance_link,show_youtube,show_attendance)
 
+VALUES(?,?,?,?,?,?,?,?,?,?,?)
+");
+
+mysqli_stmt_bind_param(
+$stmt,
+"sssssisssii",
+$event_name,
+$description,
+$location,
+$event_date,
+$newCover,
+$priority,
+$report,
+$youtube_link,
+$attendance_link,
+$show_youtube,
+$show_attendance
+);
+
+mysqli_stmt_execute($stmt);
+
+$event_id=mysqli_insert_id($conn);
         $event_id = mysqli_insert_id($conn);
     }
     /* ---------- UPDATE ---------- */ else {
@@ -192,19 +264,42 @@ if ($_SERVER['REQUEST_METHOD'] == "POST" && isset($_POST['ajax_submit'])) {
             $reportFile = $report;
         }
 
-        mysqli_query($conn, "UPDATE events SET
-    event_name='$event_name',
-    description='$description',
-    location='$location',
-    event_date='$event_date',
-    cover_image='$cover',
-    priority='$priority',
-    report_file='$reportFile',
-    youtube_link='$youtube_link',
-    attendance_link='$attendance_link',
-    show_youtube='$show_youtube',
-    show_attendance='$show_attendance'
-WHERE id='$id'");
+       $stmt=mysqli_prepare($conn,"
+UPDATE events SET
+
+event_name=?,
+description=?,
+location=?,
+event_date=?,
+cover_image=?,
+priority=?,
+report_file=?,
+youtube_link=?,
+attendance_link=?,
+show_youtube=?,
+show_attendance=?
+
+WHERE id=?
+");
+
+mysqli_stmt_bind_param(
+$stmt,
+"sssssisssiii",
+$event_name,
+$description,
+$location,
+$event_date,
+$cover,
+$priority,
+$reportFile,
+$youtube_link,
+$attendance_link,
+$show_youtube,
+$show_attendance,
+$id
+);
+
+mysqli_stmt_execute($stmt);
 
         $event_id = $id;
     }
@@ -229,8 +324,22 @@ WHERE id='$id'");
                 $new = time() . rand(1000, 9999) . "_" . $i . "." . $ext;
                 move_uploaded_file($_FILES['gallery']['tmp_name'][$i], $uploadDir . $new);
 
-                mysqli_query($conn, "INSERT INTO event_images(event_id,image,priority)
-            VALUES('$event_id','$new','$nextPriority')");
+                $stmt=mysqli_prepare($conn,"
+INSERT INTO event_images
+(event_id,image,priority)
+
+VALUES(?,?,?)
+");
+
+mysqli_stmt_bind_param(
+$stmt,
+"isi",
+$event_id,
+$new,
+$nextPriority
+);
+
+mysqli_stmt_execute($stmt);
 
                 $nextPriority++; // ✅ increment for next image
             }
@@ -355,6 +464,10 @@ WHERE id='$id'");
                         <div class="content-body">
 
                             <form id="eventForm" enctype="multipart/form-data">
+                                <input type="hidden"
+       name="csrf_token"
+       value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+
                                 <input type="hidden" name="ajax_submit" value="1">
                                 <input type="hidden" name="id" value="<?= $id ?>">
                                 <div class="form-group">

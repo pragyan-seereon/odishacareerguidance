@@ -1,7 +1,16 @@
 <?php
+header("X-Frame-Options: SAMEORIGIN");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => true,      // HTTPS only
+    'httponly' => true,
+    'samesite' => 'Lax'
+]);
 
 session_start();
-
 if (
     !isset($_POST['csrf_token']) ||
     !isset($_SESSION['csrf_token']) ||
@@ -104,6 +113,29 @@ $q5 = trim($_POST['q5']);
 
 $q6 = trim($_POST['q6']);
 
+$firstNameSafe = htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8');
+$lastNameSafe  = htmlspecialchars($lastName, ENT_QUOTES, 'UTF-8');
+$emailSafe     = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
+$phoneSafe     = htmlspecialchars($phone, ENT_QUOTES, 'UTF-8');
+
+$q1Safe = htmlspecialchars($q1, ENT_QUOTES, 'UTF-8');
+$q2Safe = htmlspecialchars($q2, ENT_QUOTES, 'UTF-8');
+$q3Safe = htmlspecialchars($q3, ENT_QUOTES, 'UTF-8');
+$q4Safe = htmlspecialchars($q4, ENT_QUOTES, 'UTF-8');
+$q5Safe = htmlspecialchars($q5, ENT_QUOTES, 'UTF-8');
+$q6Safe = htmlspecialchars($q6, ENT_QUOTES, 'UTF-8');
+
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    alertRedirect("Invalid email address.");
+}
+
+if (!preg_match('/^[0-9]{10}$/', $phone)) {
+    alertRedirect("Invalid phone number.");
+}
+
+if (empty($firstName) || empty($lastName)) {
+    alertRedirect("Please fill all required fields.");
+}
 
     // Handle file upload
 
@@ -116,6 +148,24 @@ $q6 = trim($_POST['q6']);
 
 
     $fileType = strtolower(pathinfo($targetFile, PATHINFO_EXTENSION));
+    $imageInfo = getimagesize($_FILES["file"]["tmp_name"]);
+
+if ($imageInfo === false) {
+    alertRedirect("Only valid image files are allowed!");
+}
+$finfo = finfo_open(FILEINFO_MIME_TYPE);
+$mime = finfo_file($finfo, $_FILES["file"]["tmp_name"]);
+finfo_close($finfo);
+
+$allowedMime = [
+    'image/jpeg',
+    'image/png',
+    'image/gif'
+];
+
+if (!in_array($mime, $allowedMime)) {
+    alertRedirect("Invalid file type.");
+}
 
     $allowed = ["jpg","jpeg","png","gif"];
 
@@ -173,8 +223,8 @@ if ($stmt) {
 
 } else {
 
-    die("SQL Prepare Failed: " . $conn->error);
-
+error_log($conn->error);
+alertRedirect("Something went wrong. Please try again.");
 }
 
 
@@ -203,10 +253,9 @@ if ($stmt) {
 
             $mail->SMTPAuth   = true;
 
-            $mail->Username   = 'mocareerinfo@odishacareerguidance.com';
+           $mail->Username   = 'mocareerinfo@odishacareerguidance.com';
 
-            $mail->Password   = 'yK(X2k8xs(SU';  // CHANGE THIS
-
+            $mail->Password   = 'yK(X2k8xs(SU';
             $mail->SMTPSecure = 'ssl';
 
             $mail->Port       = 465;
@@ -303,7 +352,7 @@ if ($stmt) {
 
                                         <strong style="color:#34495e;">First Name:</strong><br>
 
-                                        <span style="font-size:16px;color:#2c3e50;">'.$firstName.'</span>
+                                        <span style="font-size:16px;color:#2c3e50;">'.$firstNameSafe.'</span>
 
                                     </td>
 
@@ -317,7 +366,7 @@ if ($stmt) {
 
                                         <strong style="color:#34495e;">Last Name:</strong><br>
 
-                                        <span style="font-size:16px;color:#2c3e50;">'.$lastName.'</span>
+                                        <span style="font-size:16px;color:#2c3e50;">'.$lastNameSafe.'</span>
 
                                     </td>
 
@@ -331,7 +380,7 @@ if ($stmt) {
 
                                         <strong style="color:#34495e;">Email:</strong><br>
 
-                                        <span style="font-size:16px;color:#2c3e50;">'.$email.'</span>
+                                        <span style="font-size:16px;color:#2c3e50;">'.$emailSafe.'</span>
 
                                     </td>
 
@@ -340,18 +389,18 @@ if ($stmt) {
 <tr>
     <td style="padding-top:10px;">
         <strong style="color:#34495e;">Phone:</strong><br>
-        <span style="font-size:16px;color:#2c3e50;">'.$phone.'</span>
+        <span style="font-size:16px;color:#2c3e50;">'.$phoneSafe.'</span>
     </td>
 </tr>
 
 <tr><td style="padding-top:15px;"><strong>Career Action Plan</strong></td></tr>
 
-<tr><td>Q1: '.$q1.'</td></tr>
-<tr><td>Q2: '.$q2.'</td></tr>
-<tr><td>Q3: '.$q3.'</td></tr>
-<tr><td>Q4: '.$q4.'</td></tr>
-<tr><td>Q5: '.$q5.'</td></tr>
-<tr><td>Q6: '.$q6.'</td></tr>
+<tr><td>Q1: '.$q1Safe.'</td></tr>
+<tr><td>Q2: '.$q2Safe.'</td></tr>
+<tr><td>Q3: '.$q3Safe.'</td></tr>
+<tr><td>Q4: '.$q4Safe.'</td></tr>
+<tr><td>Q5:'.$q5Safe.'</td></tr>
+<tr><td>Q6: '.$q6Safe.'</td></tr>
 
                               
 
@@ -404,8 +453,8 @@ alertRedirect("Thank you! Your form has been submitted.", "success");
 
         catch (Exception $e) {
 
-            alertRedirect("Email failed: {$mail->ErrorInfo}");
-
+error_log($mail->ErrorInfo);
+alertRedirect("Your form was saved, but email notification could not be sent.");
         }
 
 
