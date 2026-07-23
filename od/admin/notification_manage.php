@@ -111,14 +111,10 @@ if (empty($_SESSION['csrf_token'])) {
 
                           <div class="modal-body">
 
-<input type="hidden" id="id">
+                            <input type="hidden" id="id">
 
-<input
-    type="hidden"
-    id="csrf_token"
-    value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>"
->
-                    
+                    <input type="hidden" id="csrf_token"
+       value="<?php echo $_SESSION['csrf_token']; ?>">
 
                             <div class="mb-2">
 
@@ -275,7 +271,7 @@ function loadData(page=1){
   currentPage = page;
 
   $.get("notif_ajax.php", {
-
+    csrf_token: $("#csrf_token").val(),
     action: "list",
 
     page: page,
@@ -362,11 +358,12 @@ myModal.show();
 
 function editNotif(id){
 
-$.get("notif_ajax.php",{
+ $.get("notif_ajax.php",{
     action:"get",
     id:id,
     csrf_token:$("#csrf_token").val()
 },function(res){
+
     let d = JSON.parse(res);
 
 
@@ -518,7 +515,6 @@ $("#file").on("change", function(){
 function saveNotif(){
 
   let fd = new FormData();
-
   fd.append("csrf_token", $("#csrf_token").val());
 
   fd.append("id", $("#id").val());
@@ -549,10 +545,9 @@ function saveNotif(){
 
 
 
-  $.ajax({
+$.ajax({
 
-    url: "notif_ajax.php?action=save",
-
+    url: "notif_ajax.php?action=save&csrf_token=" + $("#csrf_token").val(),
     type: "POST",
 
     data: fd,
@@ -561,13 +556,28 @@ function saveNotif(){
 
     contentType:false,
 
-    success:function(){
+ success:function(response){
 
-var myModal = bootstrap.Modal.getInstance(document.getElementById('notifModal'));
-myModal.hide();
-      loadData(currentPage);
-
+    try {
+        var modalEl = document.getElementById('notifModal');
+        var myModal = bootstrap.Modal.getInstance(modalEl) || bootstrap.Modal.getOrCreateInstance(modalEl);
+        myModal.hide();
+    } catch(e) {
+        console.warn("Could not close modal via Bootstrap API:", e);
     }
+
+    // Redirect to Notification Manager page regardless
+    window.location.href = "notification_manage.php";
+
+},
+
+error:function(xhr, status, err){
+
+    console.error("SAVE FAILED - status:", xhr.status);
+    console.error("Response body:", xhr.responseText);
+    alert("Save failed (HTTP " + xhr.status + "):\n" + xhr.responseText);
+
+}
 
   });
 
@@ -579,11 +589,12 @@ myModal.hide();
 
 function toggleStatus(id){
 
-$.get("notif_ajax.php",{
+  $.get("notif_ajax.php",{
     action:"toggle",
     id:id,
     csrf_token:$("#csrf_token").val()
 }, function(){
+
     loadData(currentPage);
 
   });
@@ -598,11 +609,12 @@ function softDelete(id){
 
   if(confirm("Delete?")){
 
-$.get("notif_ajax.php",{
+    $.get("notif_ajax.php",{
     action:"delete",
     id:id,
     csrf_token:$("#csrf_token").val()
 }, function(){
+
       loadData(currentPage);
 
     });
